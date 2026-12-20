@@ -17,8 +17,8 @@ def cek_news(kode):
     r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
     root = ET.fromstring(r.content)
     hasil = []
-    batas = datetime.now(timezone.utc) - timedelta(hours=2)  # cuma berita 2 jam terakhir biar nggak ngulang
-    for item in root.findall(".//item")[:5]:
+    batas = datetime.now(timezone.utc) - timedelta(hours=48)  # cuma berita 2 jam terakhir biar nggak ngulang
+    for item in root.findall(".//item")[:1]:
         judul = item.find("title").text
         link = item.find("link").text
         tgl = parsedate_to_datetime(item.find("pubDate").text)
