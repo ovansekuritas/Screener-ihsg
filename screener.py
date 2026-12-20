@@ -1,68 +1,107 @@
 import os, requests, yfinance as yf
+from datetime import datetime
+
 WEBHOOK = os.environ["DISCORD_WEBHOOK"]
-TICKERS = ["ADRO","BBCA","BBRI","BMRI","BBNI","TLKM","ASII","UNVR","ICBP","INDF","KLBF","AMRT","CPIN","BRIS","ARTO","GOTO","BUKA","ANTM","INCO","MDKA","PTBA","ITMG","HRUM","MEDC","PGAS","EXCL","ISAT","SMGR","INTP","JSMR","WIKA","PTPP","ADHI","BSDE","CTRA","PWON","SMRA","AKRA","ESSA","DEWA","BUMI","BRMS","RAJA","CUAN","PANI","BREN","AMMN","MBMA","NCKL","TPIA","BRPT","JPFA","MYOR","SIDO","HMSP","GGRM","UNTR","AALI","LSIP","TAPG","DSNG","INKP","TKIM","FREN","TBIG","TOWR","MTEL","ACES","MAPI","ERAA","RALS","LPPF","HEAL","MIKA","SILO","BBTN","BJBR","BJTM","NISP","PNBN","BNGA","MEGA","AGRO","BBKP","ENRG","DOID","GEMS","BSSR","INDY","ABMM","HRUM","MBAP","KKGI","TOBA","RATU","PGJO","DAAZ","AADI","ADMR","PTRO","PSAB","SMMT","IFSH","SGER","WIFI","DATA","IOTF","UVCR","KETR","NSSS","GRIA","TRUE","LABS","MSKY","SCMA","EMTK","MNCN","BMTR","VIVA","FILM","KPIG","KIJA","DMAS","BEST","DILD","APLN","LPKR","ASRI","DUTI","JRPT","MTLA","GPRA","RODA","OMRE","ELSA","RUIS","APEX","BIPI","PKPK","SICO","TINS","ZINC","CITA","DKFT","SMBR","WSBP","WTON","NRCA","SSIA","TOTL","ACST","JKON","WEGE","PPRO","ADCP","CSRA","ANJT","SGRO","PALM","BWPT","GZCO","JAWA","MAGP","STAA","LSIP","SIMP","UNSP"]
+MODAL = 10_000_000
+RISIKO_PER_TRADE = 0.02
 
-semua = []
-for kode in dict.fromkeys(TICKERS):
+TICKERS = ["ADRO","MPMX","BSSR","BBCA","BBRI","BMRI","TLKM","ASII","ANTM","MDKA","BRMS","BUMI","DEWA","ENRG","RAJA","TAXI","GOTO","BUKA","EMTK","SCMA","ACES","MAPI","UNTR","ITMG","PTBA","INCO","NCKL","HRUM","MEDC","PGAS","EXCL","ISAT","SMGR","INTP","CPIN","JPFA","ICBP","INDF","KLBF","SIDO","AMRT","ERAA","ESSA","MBMA","ARTO","BRIS","BBNI","BBTN","JSMR","WIKA","PTPP","ADHI","BSDE","CTRA","PWON","SMRA"]
+
+def tick(p):
+    if p < 200: return 1
+    if p < 500: return 2
+    if p < 2000: return 5
+    if p < 5000: return 10
+    return 25
+
+def rp(n):
+    return f"{int(n):,}".replace(",", ".")
+
+# warna tebel Discord
+def hijau(teks): return f"```ansi\n\u001b[1;32m{teks}\u001b[0m\n```"
+def pink(teks):  return f"```ansi\n\u001b[1;35m{teks}\u001b[0m\n```"
+def merah(teks): return f"```ansi\n\u001b[1;31m{teks}\u001b[0m\n```"
+
+hasil = []
+
+for kode in TICKERS:
     try:
-        df = yf.Ticker(kode + ".JK").history(period="3mo")
-        if len(df) < 30:
-            continue
-        h, k = df.iloc[-1], df.iloc[-2]
-        close, vol = float(h["Close"]), float(h["Volume"])
-        avg = df["Volume"].iloc[-21:-1].mean()
-        ma5 = df["Close"].iloc[-5:].mean()
-        ma20 = df["Close"].iloc[-20:].mean()
-        val = close * vol
-        rasio = vol / avg if avg else 0
-        chg = (close - k["Close"]) / k["Close"] * 100
-        low20 = float(df["Low"].iloc[-21:-1].min())
-        high20 = float(df["High"].iloc[-21:-1].max())
-        lebar_range = (high20 - low20) / low20 * 100
-        posisi = (close - low20) / (high20 - low20) * 100 if high20 > low20 else 0
-        akum_hari = sum(1 for i in range(-5,0) if df.iloc[i]["Volume"] > avg*0.8 and df.iloc[i]["Close"] >= df.iloc[i]["Open"])
+        df = yf.Ticker(kode + ".JK").history(period="3mo", interval="1d")
+        if len(df) < 25: continue
 
-        # syarat dasar aja, biar nggak sampah banget
-        if val < 3e9 or chg > 8 or chg < -5 or close < ma20:
-            continue
+        last, prev = df.iloc[-1], df.iloc[-2]
+        harga = float(last["Close"]); low = float(last["Low"])
+        vol = float(last["Volume"])
+        vol_avg = float(df["Volume"].iloc[-21:-1].mean())
+        ma5 = float(df["Close"].iloc[-5:].mean())
+        value = harga * vol
+        chg = (harga - float(prev["Close"])) / float(prev["Close"]) * 100
+        vol_x = vol / vol_avg if vol_avg else 0
 
-        # SKOR 0-100
-        skor = 0
-        if 1.2 <= rasio <= 4: skor += 25
-        elif rasio > 1: skor += 10
-        if -2 <= chg <= 5: skor += 20
-        if close > ma5 > ma20: skor += 20
-        elif close > ma20: skor += 10
-        if posisi >= 75: skor += 20
-        elif posisi >= 65: skor += 12
-        if lebar_range <= 25: skor += 10
-        elif lebar_range <= 35: skor += 5
-        skor += akum_hari  # max 5
+        if vol_x < 3: continue
+        if value < 5_000_000_000: continue
+        if harga <= ma5: continue
+        if chg < -2 or chg > 5: continue
 
-        semua.append((skor, kode, close, chg, rasio, akum_hari, low20, high20))
+        atr = float((df["High"] - df["Low"]).iloc[-14:].mean())
+        t = tick(harga)
+        support = int(df["Low"].iloc[-20:].min())
+        resistance = int(df["High"].iloc[-20:].max())
+
+        cicil1 = int(harga - t)          # cicil pertama
+        cicil2 = int(harga - (3 * t))    # cicil kedua lebih bawah
+        cutloss = int(low - (2 * t))
+        if cutloss <= 0 or cutloss >= harga: cutloss = int(harga * 0.93)
+
+        tp1 = int(harga + (2 * atr))     # TP1 = 2x ATR
+        tp2 = int(harga + (4 * atr))     # TP2 = 4x ATR
+
+        risiko_pct = (harga - cutloss) / harga * 100
+        tp1_pct = (tp1 - harga) / harga * 100
+        tp2_pct = (tp2 - harga) / harga * 100
+        rr1 = (tp1 - harga) / (harga - cutloss)
+        rr2 = (tp2 - harga) / (harga - cutloss)
+
+        lot = int((MODAL * RISIKO_PER_TRADE) / (harga - cutloss) / 100)
+        max_lot = int((MODAL * 0.5) / harga / 100)
+        lot = max(1, min(lot, max_lot))
+        nilai_posisi = lot * 100 * int(harga)
+
+        hasil.append(locals().copy())
     except:
-        pass
+        continue
 
-semua.sort(reverse=True)
-top = semua[:5]  # ambil 5 teratas, minimal pasti ada 3
+hasil = sorted(hasil, key=lambda x: x["vol_x"], reverse=True)[:5]
 
-for skor, kode, close, chg, rasio, akum_hari, low20, high20 in top:
-    harga = round(close)
-    cicil2 = round(harga * 0.972)
-    cicil3 = round(harga * 0.949)
-    sl = round(low20 * 0.995)
-    tp1 = round(high20 * 1.08)
-    tp2 = round(high20 * 1.16)
-    label = "👀 SIAP TERBANG" if skor >= 75 else "👀 PANTAU"
-    warna = 5763719 if skor >= 75 else 16776960
-    requests.post(WEBHOOK, json={"embeds": [{
-        "title": f"{label} - {kode} {harga} ({chg:+.1f}%)",
-        "description": (
-            f"Skor **{skor}/100** | Vol **{rasio:.1f}x** | Akum **{akum_hari} Hari**\n"
-            f"Sideways **{round(low20)}-{round(high20)}** | Nempel Resist\n\n"
-            f"🎯 **Cicil:** {harga} / {cicil2} / {cicil3}\n"
-            f"🛑 **SL:** {sl}\n"
-            f"✅ **TP1:** {tp1} | **TP2:** {tp2}"
-        ),
-        "color": warna
-    }]})
+if not hasil:
+    requests.post(WEBHOOK, json={"content": "🔵 **Sinyal VS**\nBelum ada yang lolos volume 3x + value 5M hari ini min."})
+else:
+    for s in hasil:
+        desc = (
+            f"**Rencana (dihitung sistem)**\n"
+            f"• **{s['kode']}** {rp(s['harga'])} ▲ {s['chg']:+.2f}% · area S {rp(s['support'])} · R {rp(s['resistance'])}\n"
+            f"• 🟢 Entry cicil **{rp(s['cicil2'])} – {rp(s['cicil1'])}** · agresif **{rp(s['harga'])}** (yang diukur)\n"
+            f"• 🔴 SL **{rp(s['cutloss'])}** = low {rp(s['low'])} – 2 tick · risiko {s['risiko_pct']:.2f}%\n"
+            f"• 🎯 TP 1 **{rp(s['tp1'])}** (+{s['tp1_pct']:.1f}%, R:R 1:{s['rr1']:.2f})\n"
+            f"• 🎯 TP 2 **{rp(s['tp2'])}** (+{s['tp2_pct']:.1f}%, R:R 1:{s['rr2']:.2f}) · horizon 10 bar\n"
+            f"• 📦 Ukuran {rp(s['lot'])} lot (Rp {rp(s['nilai_posisi'])}) — dari modal & risiko di Pengaturan"
+        )
+        if s['risiko_pct'] > 8:
+            desc += f"\n• ⚠️ RISIKO LEBAR: {s['risiko_pct']:.1f}% sekali salah — perkecil posisi atau lewati."
+
+        embed = {
+            "title": f"🔵 {s['kode']} — sinyal VS",
+            "color": 16711935,  # garis samping pink
+            "fields": [
+                {"name": "🟢 Entry Cicil", "value": hijau(f"Rp {rp(s['cicil2'])} - Rp {rp(s['cicil1'])}"), "inline": False},
+                {"name": "Entry Agresif", "value": hijau(f"Rp {rp(s['harga'])}"), "inline": False},
+                {"name": "🔴 SL / Cutloss", "value": merah(f"Rp {rp(s['cutloss'])}"), "inline": False},
+                {"name": "🎯 TP 1", "value": pink(f"Rp {rp(s['tp1'])}  (+{s['tp1_pct']:.1f}%)"), "inline": False},
+                {"name": "🎯 TP 2", "value": pink(f"Rp {rp(s['tp2'])}  (+{s['tp2_pct']:.1f}%)"), "inline": False},
+            ],
+            "description": desc,
+            "footer": {"text": f"Sinyal VS · {datetime.now().strftime('%Y-%m-%d')} · entry & SL dihitung sistem, bukan dikarang AI"}
+        }
+        requests.post(WEBHOOK, json={"embeds": [embed]})
+
+print("Selesai, ketemu:", len(hasil))
